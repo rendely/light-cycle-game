@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#02050c" />
+    <title>SPHERE CYCLE // TRON ARENA</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Floating touch drag anchor for mobile steering -->
+      <div id="touch-indicator" class="touch-indicator hidden" aria-hidden="true">
+        <div class="touch-anchor-ring"></div>
+        <div class="touch-track-line"></div>
+        <div id="touch-knob" class="touch-knob"></div>
+      </div>
+
+      <!-- In-game HUD -->
+      <div id="hud" class="hud hidden">
+        <!-- Top Left: Round, Grid & Riders Status -->
+        <div class="hud-top-left">
+          <div class="hud-pill">
+            <span class="hud-label">RND</span>
+            <span id="hud-round" class="hud-value">01</span>
+          </div>
+          <div class="hud-pill hud-level-pill">
+            <span class="hud-label">GRID</span>
+            <span id="hud-level" class="hud-value">SPHERE</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">CYCLES</span>
+            <span id="hud-alive" class="hud-value">4/4</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">TIME</span>
+            <span id="hud-time" class="hud-value">00.0</span>
+          </div>
+          <div class="hud-actions">
+            <button id="btn-audio" class="hud-icon-btn" type="button" title="Toggle Audio (M)" aria-label="Toggle Audio">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path id="audio-wave-1" d="M15.5 8.5a5 5 0 0 1 0 7" />
+                <path id="audio-wave-2" d="M18.5 5.5a9 9 0 0 1 0 13" />
+              </svg>
+            </button>
+            <button id="btn-pause" class="hud-icon-btn" type="button" title="Pause (P)" aria-label="Pause Game">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="6" y="5" width="4" height="14" rx="1" />
+                <rect x="14" y="5" width="4" height="14" rx="1" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Level Intro Banner -->
+        <div id="level-banner" class="level-banner hidden" aria-live="polite">
+          <div id="level-banner-eyebrow" class="level-banner-eyebrow">ROUND 01 // 360° RADIAL GRAVITY</div>
+          <div id="level-banner-title" class="level-banner-title">OBSIDIAN SPHERE</div>
+          <div id="level-banner-sub" class="level-banner-sub">Classic 360° spherical arena</div>
+        </div>
+
+        <!-- 3-2-1-GO Round Start Countdown -->
+        <div id="countdown-overlay" class="countdown-overlay hidden" aria-live="assertive">
+          <div id="countdown-value" class="countdown-value">3</div>
+          <div id="countdown-caption" class="countdown-caption">ENGAGING GRID</div>
+        </div>
+
+        <!-- Top Right: 3D Wireframe Radar -->
+        <div class="hud-top-right">
+          <canvas id="radar-canvas" width="168" height="168" aria-label="3D Arena Radar"></canvas>
+          <div id="zone-badge" class="zone-badge hidden">SLIPSTREAM</div>
+        </div>
+
+        <!-- Bottom Center: Spectator Dock + Analog Steer Arc + Boost Meter -->
+        <div class="hud-bottom-center">
+          <div id="spectator-dock" class="spectator-dock hidden" aria-live="polite">
+            <div id="spectator-status" class="spectator-header">DEREZZED · ACQUIRING FEED...</div>
+            <div class="spectator-controls">
+              <button
+                id="btn-spectate-prev"
+                class="spectator-nav-btn"
+                type="button"
+                title="Previous Player (← / A)"
+                aria-label="Previous Player"
+              >
+                ◀
+              </button>
+              <div class="spectator-target">
+                <span id="spectator-target-dot" class="spectator-dot"></span>
+                <span id="spectator-target-name" class="spectator-name">CLU-01</span>
+                <span id="spectator-target-role" class="spectator-role">AI</span>
+              </div>
+              <button
+                id="btn-spectate-next"
+                class="spectator-nav-btn"
+                type="button"
+                title="Next Player (→ / D)"
+                aria-label="Next Player"
+              >
+                ▶
+              </button>
+              <button
+                id="btn-force-next-round"
+                class="spectator-next-btn hidden"
+                type="button"
+                title="Start Next Round (R / Enter)"
+              >
+                NEXT ROUND
+              </button>
+            </div>
+            <div id="spectator-hint" class="spectator-hint">
+              ←/→ OR CLICK TO CYCLE · R / ENTER NEXT ROUND
+            </div>
+          </div>
+          <div class="steer-arc-wrap" aria-hidden="true">
+            <svg viewBox="0 0 180 28" width="180" height="28" class="steer-arc-svg">
+              <path
+                d="M 16 20 Q 90 2 164 20"
+                fill="none"
+                stroke="rgba(0, 240, 255, 0.24)"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+              <line x1="90" y1="6" x2="90" y2="14" stroke="rgba(0, 240, 255, 0.4)" stroke-width="1.5" />
+              <circle id="steer-pip" cx="90" cy="11" r="4.5" fill="#00f0ff" />
+            </svg>
+          </div>
+          <div class="boost-hud">
+            <div class="boost-meta">
+              <span class="boost-label">BOOST</span>
+              <span id="boost-value" class="boost-value">READY</span>
+              <span id="boost-status-badge" class="boost-status-badge ready">READY</span>
+            </div>
+            <div id="boost-bar-track" class="boost-bar-track" aria-label="Boost Charge">
+              <div id="boost-bar-fill" class="boost-bar-fill ready" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Right: Dedicated Boost Button -->
+        <div class="hud-mobile-actions">
+          <button id="btn-boost-mobile" class="mobile-action-btn mobile-boost-btn ready" type="button" aria-label="Activate Boost">
+            <svg viewBox="0 0 36 24" width="28" height="18" aria-hidden="true">
+              <polyline points="4,16 14,7 24,16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+              <polyline points="12,20 22,11 32,20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>BOOST</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Title Overlay -->
+      <div id="overlay-title" class="overlay">
+        <div class="panel">
+          <div class="panel-eyebrow">MULTI-ARENA // 06 SECTORS</div>
+          <h1 class="panel-title">SPHERE CYCLE</h1>
+          <p class="panel-subtitle">
+            Permanent light walls trail every cycle across 6 cycling 3D arenas. After a 3s count-in,
+            boost unlocks at 5s (+50% speed for 1s, 10s recharge).
+          </p>
+          <div id="level-selector" class="level-selector" role="group" aria-label="Starting Sector">
+            <button class="level-chip selected" type="button" data-level-index="0">01 SPHERE</button>
+            <button class="level-chip" type="button" data-level-index="1">02 CYLINDER</button>
+            <button class="level-chip" type="button" data-level-index="2">03 TORUS</button>
+            <button class="level-chip" type="button" data-level-index="3">04 HYPERCUBE</button>
+            <button class="level-chip" type="button" data-level-index="4">05 TREFOIL</button>
+            <button class="level-chip" type="button" data-level-index="5">06 NEXUS</button>
+          </div>
+          <div class="controls-grid">
+            <div class="control-item">
+              <span class="control-key">TRACKPAD / MOUSE</span>
+              <span class="control-desc">Glide or 2-finger swipe to steer · Click to activate +50% Boost</span>
+            </div>
+            <div class="control-item">
+              <span class="control-key">MOBILE TOUCH</span>
+              <span class="control-desc">Drag thumb left/right · Tap screen or BOOST button</span>
+            </div>
+            <div class="control-item">
+              <span class="control-key">KEYBOARD</span>
+              <span class="control-desc">A / D or Arrows to steer · Space / Shift / W / ↑ / E to Boost</span>
+            </div>
+          </div>
+          <button id="btn-start" class="primary-btn" type="button">ENTER THE GRID</button>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="overlay-pause" class="overlay hidden">
+        <div class="panel panel-compact">
+          <div class="panel-eyebrow">SIMULATION SUSPENDED</div>
+          <h2 class="panel-title-sm">PAUSED</h2>
+          <div class="panel-actions">
+            <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
+            <button id="btn-restart-pause" class="secondary-btn" type="button">RETRY SECTOR</button>
+            <button id="btn-next-level-pause" class="secondary-btn" type="button">NEXT SECTOR</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Round Over Overlay -->
+      <div id="overlay-gameover" class="overlay hidden">
+        <div class="panel panel-compact">
+          <div id="result-eyebrow" class="panel-eyebrow">DEREZZED</div>
+          <h2 id="result-title" class="panel-title-sm">GRID TERMINATED</h2>
+          <p id="result-stats" class="panel-subtitle"></p>
+          <div id="next-level-preview" class="next-level-preview">NEXT SECTOR: HYPER CYLINDER</div>
+          <div class="panel-actions">
+            <button id="btn-restart" class="primary-btn" type="button">NEXT ROUND</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
