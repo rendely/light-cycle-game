@@ -6,6 +6,7 @@ export interface InputCallbacks {
   onSpectatePrev: () => void;
   onSpectateNext: () => void;
   onForceNextRound: () => void;
+  onRosterHold?: (held: boolean) => void;
 }
 
 type SteerSource = 'pointer' | 'keyboard' | 'touch' | 'wheel';
@@ -218,19 +219,35 @@ export class InputController {
       { passive: false }
     );
 
+    const isTypingInInput = (): boolean => {
+      const el = document.activeElement;
+      return (
+        el instanceof HTMLInputElement ||
+        el instanceof HTMLTextAreaElement ||
+        (el instanceof HTMLElement && el.isContentEditable)
+      );
+    };
+
     window.addEventListener('keydown', (e) => {
+      if (isTypingInInput()) {
+        return;
+      }
+
+      if (e.code === 'Tab') {
+        if (this.callbacks.onRosterHold) {
+          e.preventDefault();
+          if (!e.repeat) this.callbacks.onRosterHold(true);
+          return;
+        }
+      }
+
       if (this.spectating) {
         if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'BracketLeft') {
           e.preventDefault();
           if (!e.repeat) this.callbacks.onSpectatePrev();
           return;
         }
-        if (
-          e.code === 'ArrowRight' ||
-          e.code === 'KeyD' ||
-          e.code === 'BracketRight' ||
-          e.code === 'Tab'
-        ) {
+        if (e.code === 'ArrowRight' || e.code === 'KeyD' || e.code === 'BracketRight') {
           e.preventDefault();
           if (!e.repeat) this.callbacks.onSpectateNext();
           return;
@@ -289,11 +306,16 @@ export class InputController {
 
     window.addEventListener('keyup', (e) => {
       this.keysDown.delete(e.code);
+      if (e.code === 'Tab' && this.callbacks.onRosterHold) {
+        e.preventDefault();
+        this.callbacks.onRosterHold(false);
+      }
     });
 
     window.addEventListener('blur', () => {
       this.keysDown.clear();
       this.resetSteering();
+      this.callbacks.onRosterHold?.(false);
     });
   }
 

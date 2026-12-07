@@ -80,7 +80,7 @@ export interface ArenaLevel {
   ): THREE.Vector3;
 
   getAttractCamera(time: number): AttractCameraPose;
-  getSpawns(): SpawnPoint[];
+  getSpawns(count?: number): SpawnPoint[];
   getZoneModifier(pos: THREE.Vector3, fwd: THREE.Vector3): ZoneModifier;
   getRadarWireframes(): THREE.Vector3[][];
   buildVisuals(): LevelVisuals;

@@ -169,23 +169,52 @@ export const CYLINDER_LEVEL: ArenaLevel = {
     return { pos, lookAt };
   },
 
-  getSpawns(): SpawnPoint[] {
-    // 2x2 dihedral symmetry equidistant (18u) from slipstream rings (-36, 0, +36); perpendicular lanes
-    const raw: Array<{ pos: [number, number, number]; heading: [number, number, number] }> = [
-      { pos: [0, -CYLINDER_RADIUS, -18], heading: [0.22, 0, 0.975] },
-      { pos: [0, CYLINDER_RADIUS, -18], heading: [-0.22, 0, 0.975] },
-      { pos: [CYLINDER_RADIUS, 0, 18], heading: [0, 0.22, -0.975] },
-      { pos: [-CYLINDER_RADIUS, 0, 18], heading: [0, -0.22, -0.975] },
-    ];
-    return raw.map((sp) => {
-      const pos = this.projectToSurface(new THREE.Vector3(...sp.pos));
+  getSpawns(count = 4): SpawnPoint[] {
+    const n = Math.max(1, Math.floor(count));
+    if (n <= 4) {
+      // 2x2 dihedral symmetry equidistant (18u) from slipstream rings (-36, 0, +36); perpendicular lanes
+      const raw: Array<{ pos: [number, number, number]; heading: [number, number, number] }> = [
+        { pos: [0, -CYLINDER_RADIUS, -18], heading: [0.22, 0, 0.975] },
+        { pos: [0, CYLINDER_RADIUS, -18], heading: [-0.22, 0, 0.975] },
+        { pos: [CYLINDER_RADIUS, 0, 18], heading: [0, 0.22, -0.975] },
+        { pos: [-CYLINDER_RADIUS, 0, 18], heading: [0, -0.22, -0.975] },
+      ];
+      return raw.slice(0, n).map((sp) => {
+        const pos = this.projectToSurface(new THREE.Vector3(...sp.pos));
+        const up = this.inwardNormal(pos);
+        const fwd = new THREE.Vector3(...sp.heading);
+        fwd.addScaledVector(up, -fwd.dot(up));
+        if (fwd.lengthSq() < 1e-4) anyOrthogonalUnit(up, fwd);
+        else fwd.normalize();
+        return { pos, fwd };
+      });
+    }
+
+    // Multi-ring helical grid along the barrel for 5..20+ players (all launching +Z with slight twist)
+    const perRing = 4;
+    const rings = Math.ceil(n / perRing);
+    const zSpan = (CYLINDER_HALF_LEN - 12) * 2;
+    const spawns: SpawnPoint[] = [];
+
+    for (let i = 0; i < n; i++) {
+      const ring = Math.floor(i / perRing);
+      const slot = i % perRing;
+      const z =
+        rings === 1
+          ? 0
+          : -(CYLINDER_HALF_LEN - 12) + (ring / (rings - 1)) * zSpan;
+      const theta = ((slot / perRing) + ring * 0.125) * Math.PI * 2;
+      const pos = this.projectToSurface(
+        new THREE.Vector3(Math.cos(theta) * CYLINDER_RADIUS, Math.sin(theta) * CYLINDER_RADIUS, z)
+      );
       const up = this.inwardNormal(pos);
-      const fwd = new THREE.Vector3(...sp.heading);
+      const fwd = new THREE.Vector3(-Math.sin(theta) * 0.28, Math.cos(theta) * 0.28, 0.96);
       fwd.addScaledVector(up, -fwd.dot(up));
       if (fwd.lengthSq() < 1e-4) anyOrthogonalUnit(up, fwd);
       else fwd.normalize();
-      return { pos, fwd };
-    });
+      spawns.push({ pos, fwd });
+    }
+    return spawns;
   },
 
   getZoneModifier(pos: THREE.Vector3) {

@@ -148,15 +148,37 @@ export const TORUS_LEVEL: ArenaLevel = {
     return { pos, lookAt };
   },
 
-  getSpawns(): SpawnPoint[] {
-    // Exact 4-fold rotational symmetry on lower-outer bowl, all heading around +phi
-    const spawns: SpawnPoint[] = [];
-    const psi = -Math.PI * 0.42;
-    const r = TORUS_MAJOR_R + Math.cos(psi) * TORUS_MINOR_R;
-    const y = Math.sin(psi) * TORUS_MINOR_R;
+  getSpawns(count = 4): SpawnPoint[] {
+    const n = Math.max(1, Math.floor(count));
+    if (n <= 4) {
+      // Exact 4-fold rotational symmetry on lower-outer bowl, all heading around +phi
+      const spawns: SpawnPoint[] = [];
+      const psi = -Math.PI * 0.42;
+      const r = TORUS_MAJOR_R + Math.cos(psi) * TORUS_MINOR_R;
+      const y = Math.sin(psi) * TORUS_MINOR_R;
 
-    for (let i = 0; i < 4; i++) {
-      const phi = (i / 4) * Math.PI * 2;
+      for (let i = 0; i < n; i++) {
+        const phi = (i / 4) * Math.PI * 2;
+        const pos = new THREE.Vector3(Math.cos(phi) * r, y, Math.sin(phi) * r);
+        this.projectToSurface(pos, pos);
+        const up = this.inwardNormal(pos);
+        const fwd = new THREE.Vector3(-Math.sin(phi), 0, Math.cos(phi));
+        fwd.addScaledVector(up, -fwd.dot(up));
+        if (fwd.lengthSq() < 1e-4) anyOrthogonalUnit(up, fwd);
+        else fwd.normalize();
+        spawns.push({ pos, fwd });
+      }
+      return spawns;
+    }
+
+    // Staggered lanes around the torus tube cross-section, all launching parallel around +phi
+    const psiBands = [-Math.PI * 0.48, -Math.PI * 0.12, Math.PI * 0.25, Math.PI * 0.62];
+    const spawns: SpawnPoint[] = [];
+    for (let i = 0; i < n; i++) {
+      const phi = (i / n) * Math.PI * 2;
+      const psi = psiBands[i % psiBands.length];
+      const r = TORUS_MAJOR_R + Math.cos(psi) * TORUS_MINOR_R;
+      const y = Math.sin(psi) * TORUS_MINOR_R;
       const pos = new THREE.Vector3(Math.cos(phi) * r, y, Math.sin(phi) * r);
       this.projectToSurface(pos, pos);
       const up = this.inwardNormal(pos);

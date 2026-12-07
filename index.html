@@ -7,7 +7,16 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#02050c" />
-    <title>SPHERE CYCLE // TRON ARENA</title>
+    <meta
+      name="description"
+      content="3D Tron-inspired Light Cycle arena across 6 surreal manifolds with solo AI and live 20-player multiplayer."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2302050c'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%2300f0ff' stroke-width='3' opacity='0.35'/%3E%3Cpath d='M12 40 L34 40 L48 24' fill='none' stroke='%2300f0ff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='48' cy='24' r='4.5' fill='%23ffffff'/%3E%3C/svg%3E"
+    />
+    <title>Light Cycle</title>
   </head>
   <body>
     <div id="app">
@@ -40,6 +49,16 @@
             <span class="hud-label">TIME</span>
             <span id="hud-time" class="hud-value">00.0</span>
           </div>
+          <button
+            id="btn-players"
+            class="hud-pill hud-players-btn hidden"
+            type="button"
+            title="Player List (Hold Tab)"
+            aria-label="Toggle Player List"
+          >
+            <span class="hud-label">PLAYERS</span>
+            <span id="hud-players-count" class="hud-value">1/20</span>
+          </button>
           <div class="hud-actions">
             <button id="btn-audio" class="hud-icon-btn" type="button" title="Toggle Audio (M)" aria-label="Toggle Audio">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
@@ -54,6 +73,18 @@
                 <rect x="14" y="5" width="4" height="14" rx="1" />
               </svg>
             </button>
+          </div>
+        </div>
+
+        <!-- Live Multiplayer Player List (Hidden by default; Hold Tab or tap PLAYERS) -->
+        <div id="roster-overlay" class="roster-overlay hidden" aria-live="polite">
+          <div class="roster-card">
+            <div class="roster-header">
+              <span class="roster-title">GRID ROSTER</span>
+              <span id="roster-meta" class="roster-meta">1/20 HUMANS · 42ms</span>
+            </div>
+            <div id="roster-list" class="roster-list"></div>
+            <div class="roster-footer">HOLD TAB OR TAP PLAYERS TO CLOSE</div>
           </div>
         </div>
 
@@ -79,31 +110,40 @@
         <!-- Bottom Center: Spectator Dock + Analog Steer Arc + Boost Meter -->
         <div class="hud-bottom-center">
           <div id="spectator-dock" class="spectator-dock hidden" aria-live="polite">
-            <div id="spectator-status" class="spectator-header">DEREZZED · ACQUIRING FEED...</div>
+            <div class="spectator-top-row">
+              <span class="spectator-live-dot" aria-hidden="true"></span>
+              <div id="spectator-status" class="spectator-header">DEREZZED · ACQUIRING FEED...</div>
+            </div>
             <div class="spectator-controls">
-              <button
-                id="btn-spectate-prev"
-                class="spectator-nav-btn"
-                type="button"
-                title="Previous Player (← / A)"
-                aria-label="Previous Player"
-              >
-                ◀
-              </button>
-              <div class="spectator-target">
-                <span id="spectator-target-dot" class="spectator-dot"></span>
-                <span id="spectator-target-name" class="spectator-name">CLU-01</span>
-                <span id="spectator-target-role" class="spectator-role">AI</span>
+              <div class="spectator-switcher">
+                <button
+                  id="btn-spectate-prev"
+                  class="spectator-nav-btn"
+                  type="button"
+                  title="Previous Player (← / A)"
+                  aria-label="Previous Player"
+                >
+                  <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+                    <path d="M10.5 3.2L5.2 8l5.3 4.8V3.2z" />
+                  </svg>
+                </button>
+                <div class="spectator-target">
+                  <span id="spectator-target-dot" class="spectator-dot"></span>
+                  <span id="spectator-target-name" class="spectator-name">CLU-01</span>
+                  <span id="spectator-target-role" class="spectator-role">AI</span>
+                </div>
+                <button
+                  id="btn-spectate-next"
+                  class="spectator-nav-btn"
+                  type="button"
+                  title="Next Player (→ / D)"
+                  aria-label="Next Player"
+                >
+                  <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+                    <path d="M5.5 3.2L10.8 8l-5.3 4.8V3.2z" />
+                  </svg>
+                </button>
               </div>
-              <button
-                id="btn-spectate-next"
-                class="spectator-nav-btn"
-                type="button"
-                title="Next Player (→ / D)"
-                aria-label="Next Player"
-              >
-                ▶
-              </button>
               <button
                 id="btn-force-next-round"
                 class="spectator-next-btn hidden"
@@ -157,11 +197,11 @@
       <!-- Title Overlay -->
       <div id="overlay-title" class="overlay">
         <div class="panel">
-          <div class="panel-eyebrow">MULTI-ARENA // 06 SECTORS</div>
-          <h1 class="panel-title">SPHERE CYCLE</h1>
+          <div class="panel-eyebrow">3D NEON ARENA // 06 SECTORS</div>
+          <h1 class="panel-title">LIGHT CYCLE</h1>
           <p class="panel-subtitle">
-            Permanent light walls trail every cycle across 6 cycling 3D arenas. After a 3s count-in,
-            boost unlocks at 5s (+50% speed for 1s, 10s recharge).
+            Outlast rivals across 6 3D arenas. Every cycle leaves a permanent light wall—carve the
+            grid and time your Boost to survive.
           </p>
           <div id="level-selector" class="level-selector" role="group" aria-label="Starting Sector">
             <button class="level-chip selected" type="button" data-level-index="0">01 SPHERE</button>
@@ -172,32 +212,57 @@
             <button class="level-chip" type="button" data-level-index="5">06 NEXUS</button>
           </div>
           <div class="controls-grid">
-            <div class="control-item">
+            <div class="control-item control-item-desktop">
               <span class="control-key">TRACKPAD / MOUSE</span>
-              <span class="control-desc">Glide or 2-finger swipe to steer · Click to activate +50% Boost</span>
+              <span class="control-desc">Glide or swipe to steer · Click to boost</span>
             </div>
-            <div class="control-item">
-              <span class="control-key">MOBILE TOUCH</span>
-              <span class="control-desc">Drag thumb left/right · Tap screen or BOOST button</span>
+            <div class="control-item control-item-touch">
+              <span class="control-key">TOUCH</span>
+              <span class="control-desc">Drag thumb left or right · Tap screen or BOOST</span>
             </div>
-            <div class="control-item">
+            <div class="control-item control-item-desktop">
               <span class="control-key">KEYBOARD</span>
-              <span class="control-desc">A / D or Arrows to steer · Space / Shift / W / ↑ / E to Boost</span>
+              <span class="control-desc">A / D or Arrows to steer · Space or Shift to boost</span>
             </div>
           </div>
-          <button id="btn-start" class="primary-btn" type="button">ENTER THE GRID</button>
+          <div id="mp-box" class="mp-box hidden">
+            <div class="mp-box-header">
+              <span class="mp-box-label">LIVE ARENA // GLOBAL ROOM</span>
+              <span id="mp-status-badge" class="mp-status-badge">0/20 · --ms</span>
+            </div>
+            <div class="mp-controls-row">
+              <input
+                id="input-nickname"
+                class="mp-nickname-input"
+                type="text"
+                maxlength="16"
+                placeholder="Callsign (optional)"
+                autocomplete="nickname"
+                spellcheck="false"
+                aria-label="Multiplayer Nickname"
+              />
+              <button id="btn-join-mp" class="primary-btn mp-join-btn" type="button">
+                PLAY ONLINE
+              </button>
+            </div>
+          </div>
+          <div id="mp-error-msg" class="mp-error hidden" role="alert"></div>
+          <div class="title-primary-actions">
+            <button id="btn-start" class="primary-btn" type="button">ENTER THE GRID</button>
+          </div>
         </div>
       </div>
 
       <!-- Pause Overlay -->
       <div id="overlay-pause" class="overlay hidden">
         <div class="panel panel-compact">
-          <div class="panel-eyebrow">SIMULATION SUSPENDED</div>
-          <h2 class="panel-title-sm">PAUSED</h2>
+          <div id="pause-eyebrow" class="panel-eyebrow">SIMULATION SUSPENDED</div>
+          <h2 id="pause-title" class="panel-title-sm">PAUSED</h2>
           <div class="panel-actions">
             <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
             <button id="btn-restart-pause" class="secondary-btn" type="button">RETRY SECTOR</button>
             <button id="btn-next-level-pause" class="secondary-btn" type="button">NEXT SECTOR</button>
+            <button id="btn-leave-mp-pause" class="secondary-btn hidden" type="button">LEAVE ROOM</button>
           </div>
         </div>
       </div>
@@ -209,8 +274,12 @@
           <h2 id="result-title" class="panel-title-sm">GRID TERMINATED</h2>
           <p id="result-stats" class="panel-subtitle"></p>
           <div id="next-level-preview" class="next-level-preview">NEXT SECTOR: HYPER CYLINDER</div>
+          <div id="mp-intermission-status" class="mp-intermission-status hidden">
+            NEXT ROUND STARTING IN 5s...
+          </div>
           <div class="panel-actions">
             <button id="btn-restart" class="primary-btn" type="button">NEXT ROUND</button>
+            <button id="btn-leave-mp-gameover" class="secondary-btn hidden" type="button">LEAVE ROOM</button>
           </div>
         </div>
       </div>

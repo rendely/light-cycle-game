@@ -2,9 +2,16 @@ import {
   BOOST_COOLDOWN_SEC,
   BOOST_DURATION_SEC,
   BOOST_START_LOCK_SEC,
+  MAX_MULTIPLAYER_PLAYERS,
 } from './constants.ts';
 import type { ArenaLevel } from './levels/index.ts';
-import type { GameMode, RoundOutcome, SpectatorHudState } from './types.ts';
+import type { BackendHealthStatus } from './net/MultiplayerClient.ts';
+import type {
+  GameMode,
+  RoomRosterEntry,
+  RoundOutcome,
+  SpectatorHudState,
+} from './types.ts';
 
 export class Hud {
   private readonly hudEl: HTMLElement;
@@ -21,6 +28,7 @@ export class Hud {
   private readonly countdownValueEl: HTMLElement;
   private readonly countdownCaptionEl: HTMLElement;
   private readonly steerArcWrapEl: HTMLElement;
+  private readonly boostHudEl: HTMLElement;
   private readonly mobileActionsEl: HTMLElement;
   private readonly steerPipEl: SVGCircleElement;
   private readonly boostFillEl: HTMLElement;
@@ -48,9 +56,36 @@ export class Hud {
   private readonly nextLevelPreviewEl: HTMLElement;
   private readonly levelChips: NodeListOf<HTMLButtonElement>;
 
+  // Multiplayer HUD & title elements
+  private readonly playersBtn: HTMLButtonElement;
+  private readonly playersCountEl: HTMLElement;
+  private readonly rosterOverlayEl: HTMLElement;
+  private readonly rosterMetaEl: HTMLElement;
+  private readonly rosterListEl: HTMLElement;
+  private readonly mpBoxEl: HTMLElement;
+  private readonly mpStatusBadgeEl: HTMLElement;
+  private readonly nicknameInputEl: HTMLInputElement;
+  private readonly joinMpBtn: HTMLButtonElement;
+  private readonly mpErrorEl: HTMLElement;
+  private readonly startSoloBtn: HTMLButtonElement;
+  private readonly pauseEyebrowEl: HTMLElement;
+  private readonly pauseTitleEl: HTMLElement;
+  private readonly restartPauseBtn: HTMLButtonElement;
+  private readonly nextLevelPauseBtn: HTMLButtonElement;
+  private readonly leaveMpPauseBtn: HTMLButtonElement;
+  private readonly restartGameOverBtn: HTMLButtonElement;
+  private readonly leaveMpGameOverBtn: HTMLButtonElement;
+  private readonly mpIntermissionEl: HTMLElement;
+
   private levelBannerTimer = 0;
   private countdownGoTimer = 0;
   private lastCountdownText = '';
+  private mpActive = false;
+  private rosterHeld = false;
+  private rosterPinned = false;
+  private lastPingMs: number | null = null;
+  private lastHumansCount = 0;
+  private lastMaxPlayers = MAX_MULTIPLAYER_PLAYERS;
 
   constructor() {
     this.hudEl = document.getElementById('hud')!;
@@ -67,6 +102,7 @@ export class Hud {
     this.countdownValueEl = document.getElementById('countdown-value')!;
     this.countdownCaptionEl = document.getElementById('countdown-caption')!;
     this.steerArcWrapEl = document.querySelector('.steer-arc-wrap') as HTMLElement;
+    this.boostHudEl = document.querySelector('.boost-hud') as HTMLElement;
     this.mobileActionsEl = document.querySelector('.hud-mobile-actions') as HTMLElement;
     this.steerPipEl = document.getElementById('steer-pip') as unknown as SVGCircleElement;
     this.boostFillEl = document.getElementById('boost-bar-fill')!;
@@ -93,6 +129,26 @@ export class Hud {
     this.resultStats = document.getElementById('result-stats')!;
     this.nextLevelPreviewEl = document.getElementById('next-level-preview')!;
     this.levelChips = document.querySelectorAll<HTMLButtonElement>('.level-chip');
+
+    this.playersBtn = document.getElementById('btn-players') as HTMLButtonElement;
+    this.playersCountEl = document.getElementById('hud-players-count')!;
+    this.rosterOverlayEl = document.getElementById('roster-overlay')!;
+    this.rosterMetaEl = document.getElementById('roster-meta')!;
+    this.rosterListEl = document.getElementById('roster-list')!;
+    this.mpBoxEl = document.getElementById('mp-box')!;
+    this.mpStatusBadgeEl = document.getElementById('mp-status-badge')!;
+    this.nicknameInputEl = document.getElementById('input-nickname') as HTMLInputElement;
+    this.joinMpBtn = document.getElementById('btn-join-mp') as HTMLButtonElement;
+    this.mpErrorEl = document.getElementById('mp-error-msg')!;
+    this.startSoloBtn = document.getElementById('btn-start') as HTMLButtonElement;
+    this.pauseEyebrowEl = document.getElementById('pause-eyebrow')!;
+    this.pauseTitleEl = document.getElementById('pause-title')!;
+    this.restartPauseBtn = document.getElementById('btn-restart-pause') as HTMLButtonElement;
+    this.nextLevelPauseBtn = document.getElementById('btn-next-level-pause') as HTMLButtonElement;
+    this.leaveMpPauseBtn = document.getElementById('btn-leave-mp-pause') as HTMLButtonElement;
+    this.restartGameOverBtn = document.getElementById('btn-restart') as HTMLButtonElement;
+    this.leaveMpGameOverBtn = document.getElementById('btn-leave-mp-gameover') as HTMLButtonElement;
+    this.mpIntermissionEl = document.getElementById('mp-intermission-status')!;
   }
 
   public setScreen(mode: GameMode): void {
@@ -104,13 +160,182 @@ export class Hud {
     if (mode === 'title' || mode === 'gameover') {
       this.spectatorDockEl.classList.add('hidden');
       this.steerArcWrapEl.classList.remove('hidden');
+      this.boostHudEl.classList.remove('hidden');
       this.mobileActionsEl.classList.remove('hidden');
       this.levelBannerEl.classList.add('hidden');
       this.levelBannerTimer = 0;
       this.countdownOverlayEl.classList.add('hidden');
       this.countdownGoTimer = 0;
       this.lastCountdownText = '';
+      if (mode === 'title') {
+        this.rosterHeld = false;
+        this.rosterPinned = false;
+        this.syncRosterVisibility();
+      }
     }
+  }
+
+  public setNicknameValue(value: string): void {
+    this.nicknameInputEl.value = value;
+  }
+
+  public getNicknameValue(): string {
+    return this.nicknameInputEl.value.trim();
+  }
+
+  public setMultiplayerAvailability(status: BackendHealthStatus): void {
+    if (!status.reachable) {
+      this.mpBoxEl.classList.add('hidden');
+      this.startSoloBtn.textContent = 'ENTER THE GRID';
+      this.startSoloBtn.className = 'primary-btn';
+      return;
+    }
+
+    const { health, pingMs } = status;
+    this.lastPingMs = pingMs;
+    this.mpBoxEl.classList.remove('hidden');
+    this.startSoloBtn.textContent = 'PLAY SOLO';
+    this.startSoloBtn.className = 'secondary-btn';
+
+    if (health.full) {
+      this.mpStatusBadgeEl.textContent = `FULL ${health.humans}/${health.maxPlayers} · ${pingMs}ms`;
+      this.mpStatusBadgeEl.classList.add('full');
+      this.joinMpBtn.disabled = true;
+      this.joinMpBtn.textContent = 'ROOM FULL';
+    } else {
+      this.mpStatusBadgeEl.textContent = `${health.humans}/${health.maxPlayers} · ${pingMs}ms`;
+      this.mpStatusBadgeEl.classList.remove('full');
+      this.joinMpBtn.disabled = false;
+      this.joinMpBtn.textContent = 'PLAY ONLINE';
+    }
+  }
+
+  public setMultiplayerConnecting(connecting: boolean): void {
+    this.joinMpBtn.disabled = connecting;
+    this.joinMpBtn.textContent = connecting ? 'CONNECTING...' : 'PLAY ONLINE';
+  }
+
+  public setMultiplayerError(message: string | null): void {
+    if (message) {
+      this.mpErrorEl.textContent = message;
+      this.mpErrorEl.classList.remove('hidden');
+    } else {
+      this.mpErrorEl.textContent = '';
+      this.mpErrorEl.classList.add('hidden');
+    }
+  }
+
+  public setMultiplayerActive(active: boolean): void {
+    this.mpActive = active;
+    this.playersBtn.classList.toggle('hidden', !active);
+    this.restartPauseBtn.classList.toggle('hidden', active);
+    this.nextLevelPauseBtn.classList.toggle('hidden', active);
+    this.leaveMpPauseBtn.classList.toggle('hidden', !active);
+    this.restartGameOverBtn.classList.toggle('hidden', active);
+    this.leaveMpGameOverBtn.classList.toggle('hidden', !active);
+    this.mpIntermissionEl.classList.toggle('hidden', !active);
+
+    if (active) {
+      this.pauseEyebrowEl.textContent = 'ONLINE ARENA // LIVE MATCH';
+      this.pauseTitleEl.textContent = 'MENU';
+    } else {
+      this.pauseEyebrowEl.textContent = 'SIMULATION SUSPENDED';
+      this.pauseTitleEl.textContent = 'PAUSED';
+      this.rosterHeld = false;
+      this.rosterPinned = false;
+      this.syncRosterVisibility();
+    }
+  }
+
+  public setLivePing(pingMs: number): void {
+    this.lastPingMs = pingMs;
+    this.updateRosterMeta();
+  }
+
+  public setRosterHeld(held: boolean): void {
+    if (!this.mpActive) return;
+    this.rosterHeld = held;
+    this.syncRosterVisibility();
+  }
+
+  public toggleRosterPinned(): void {
+    if (!this.mpActive) return;
+    this.rosterPinned = !this.rosterPinned;
+    this.syncRosterVisibility();
+  }
+
+  private syncRosterVisibility(): void {
+    const visible = this.mpActive && (this.rosterHeld || this.rosterPinned);
+    this.rosterOverlayEl.classList.toggle('hidden', !visible);
+    this.playersBtn.classList.toggle('active', visible);
+  }
+
+  private updateRosterMeta(): void {
+    const pingText = this.lastPingMs !== null ? ` · ${this.lastPingMs}ms` : '';
+    this.rosterMetaEl.textContent = `${this.lastHumansCount}/${this.lastMaxPlayers} HUMANS${pingText}`;
+  }
+
+  public updateRoster(
+    entries: readonly RoomRosterEntry[],
+    humans: number,
+    maxPlayers: number,
+    localPlayerId: string | null
+  ): void {
+    this.lastHumansCount = humans;
+    this.lastMaxPlayers = maxPlayers;
+    this.playersCountEl.textContent = `${humans}/${maxPlayers}`;
+    this.updateRosterMeta();
+
+    const frag = document.createDocumentFragment();
+    for (const entry of entries) {
+      const row = document.createElement('div');
+      const isLocal = entry.id === localPlayerId;
+      row.className = 'roster-row';
+      if (isLocal) row.classList.add('is-local');
+      if (entry.status === 'derezzed') row.classList.add('is-derezzed');
+
+      const dot = document.createElement('span');
+      dot.className = 'roster-dot';
+      dot.style.backgroundColor = entry.cssColor;
+      dot.style.color = entry.cssColor;
+      row.appendChild(dot);
+
+      const name = document.createElement('span');
+      name.className = 'roster-name';
+      name.textContent = entry.name;
+      row.appendChild(name);
+
+      if (isLocal) {
+        const tag = document.createElement('span');
+        tag.className = 'roster-tag you';
+        tag.textContent = 'YOU';
+        row.appendChild(tag);
+      } else if (entry.isBot) {
+        const tag = document.createElement('span');
+        tag.className = 'roster-tag bot';
+        tag.textContent = 'BOT';
+        row.appendChild(tag);
+      }
+
+      const status = document.createElement('span');
+      status.className = `roster-status ${entry.status}`;
+      status.textContent =
+        entry.status === 'alive'
+          ? 'ALIVE'
+          : entry.status === 'spectating'
+            ? 'NEXT RND'
+            : 'DEREZZED';
+      row.appendChild(status);
+
+      frag.appendChild(row);
+    }
+
+    this.rosterListEl.replaceChildren(frag);
+  }
+
+  public updateIntermissionCountdown(remainingSec: number): void {
+    const secs = Math.max(1, Math.ceil(remainingSec));
+    this.mpIntermissionEl.textContent = `NEXT ROUND STARTING IN ${secs}s...`;
   }
 
   public updateCountdown(remainingSec: number): void {
@@ -272,18 +497,25 @@ export class Hud {
   public updateSpectator(state: SpectatorHudState): void {
     this.spectatorDockEl.classList.toggle('hidden', !state.active);
     this.steerArcWrapEl.classList.toggle('hidden', state.active);
+    this.boostHudEl.classList.toggle('hidden', state.active);
     this.mobileActionsEl.classList.toggle('hidden', state.active);
 
     if (!state.active) return;
 
     if (state.isHoldingDerez || !state.targetName) {
-      this.spectatorStatusEl.textContent = 'DEREZZED · ACQUIRING FEED...';
+      this.spectatorStatusEl.textContent = state.isJoiningNextRound
+        ? 'JOINING NEXT ROUND · ACQUIRING FEED...'
+        : 'DEREZZED · ACQUIRING FEED...';
     } else {
       const base = `SPECTATING ${state.index + 1}/${state.total}`;
-      this.spectatorStatusEl.textContent =
-        !state.canForceNextRound && state.aliveHumansCount > 0
-          ? `${base} · HUMANS ACTIVE`
-          : base;
+      if (state.isJoiningNextRound) {
+        this.spectatorStatusEl.textContent = `${base} · JOINING NEXT ROUND`;
+      } else {
+        this.spectatorStatusEl.textContent =
+          !state.canForceNextRound && state.aliveHumansCount > 0
+            ? `${base} · HUMANS ACTIVE`
+            : base;
+      }
     }
 
     const dotColor = state.targetColor ?? '#00f0ff';
@@ -310,7 +542,20 @@ export class Hud {
 
     this.forceNextRoundBtn.classList.toggle('hidden', !state.canForceNextRound);
 
-    if (state.canForceNextRound) {
+    const isCompactTouch =
+      window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 600;
+
+    if (isCompactTouch) {
+      if (state.canForceNextRound) {
+        this.spectatorHintEl.textContent = multiTarget
+          ? 'TAP ARENA OR ARROWS TO SWITCH'
+          : 'ONLY AI REMAINING';
+      } else {
+        this.spectatorHintEl.textContent = multiTarget
+          ? 'TAP ARENA OR ARROWS TO SWITCH · WAITING FOR ROUND END'
+          : 'WAITING FOR ROUND END';
+      }
+    } else if (state.canForceNextRound) {
       this.spectatorHintEl.textContent = multiTarget
         ? '←/→ OR CLICK TO CYCLE · R / ENTER NEXT ROUND'
         : 'ONLY AI REMAINING · R / ENTER NEXT ROUND';
@@ -322,6 +567,16 @@ export class Hud {
   }
 
   public setRoundResult(outcome: RoundOutcome): void {
+    if (outcome.localParticipated === false) {
+      this.resultEyebrow.textContent = `ROUND ${outcome.round} COMPLETE · JOINING NEXT`;
+      this.resultEyebrow.classList.remove('victory', 'defeat');
+      this.resultTitle.textContent = outcome.winnerName
+        ? `${outcome.winnerName} WINS THE GRID`
+        : 'NO SURVIVORS';
+      this.resultStats.textContent = `Round ${outcome.roundDuration.toFixed(1)}s · ${outcome.totalParticipants} Riders`;
+      return;
+    }
+
     if (outcome.localWon) {
       this.resultEyebrow.textContent = `ROUND ${outcome.round} CLEARED`;
       this.resultEyebrow.classList.add('victory');

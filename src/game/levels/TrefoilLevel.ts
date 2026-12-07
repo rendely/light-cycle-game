@@ -376,27 +376,59 @@ export const TREFOIL_LEVEL: ArenaLevel = {
     return { pos, lookAt };
   },
 
-  getSpawns(): SpawnPoint[] {
-    // Exact equal arc-length distribution (0%, 25%, 50%, 75%) around the closed knot
-    const fracs = [0, 0.25, 0.5, 0.75];
-    return fracs.map((f) => {
-      const t = paramAtArcFraction(f);
+  getSpawns(count = 4): SpawnPoint[] {
+    const n = Math.max(1, Math.floor(count));
+    if (n <= 4) {
+      // Exact equal arc-length distribution (0%, 25%, 50%, 75%) around the closed knot
+      const fracs = [0, 0.25, 0.5, 0.75].slice(0, n);
+      return fracs.map((f) => {
+        const t = paramAtArcFraction(f);
+        const center = evalTrefoilPoint(t);
+        const tan = evalTrefoilTangentRaw(t).normalize();
+        const down = new THREE.Vector3(0, -1, 0);
+        down.addScaledVector(tan, -down.dot(tan));
+        if (down.lengthSq() < 1e-4) anyOrthogonalUnit(tan, down);
+        else down.normalize();
+
+        const pos = center.clone().addScaledVector(down, TREFOIL_TUBE_R);
+        this.projectToSurface(pos, pos);
+        const up = this.inwardNormal(pos);
+        const fwd = tan.clone();
+        fwd.addScaledVector(up, -fwd.dot(up));
+        if (fwd.lengthSq() < 1e-4) anyOrthogonalUnit(up, fwd);
+        else fwd.normalize();
+        return { pos, fwd };
+      });
+    }
+
+    // Equal arc-length distribution with staggered tube wall angles so all bikes launch cleanly along flux
+    const spawns: SpawnPoint[] = [];
+    for (let i = 0; i < n; i++) {
+      const t = paramAtArcFraction(i / n);
       const center = evalTrefoilPoint(t);
       const tan = evalTrefoilTangentRaw(t).normalize();
-      const down = new THREE.Vector3(0, -1, 0);
-      down.addScaledVector(tan, -down.dot(tan));
-      if (down.lengthSq() < 1e-4) anyOrthogonalUnit(tan, down);
-      else down.normalize();
+      const baseNormal = new THREE.Vector3(0, -1, 0);
+      baseNormal.addScaledVector(tan, -baseNormal.dot(tan));
+      if (baseNormal.lengthSq() < 1e-4) anyOrthogonalUnit(tan, baseNormal);
+      else baseNormal.normalize();
+      const binormal = new THREE.Vector3().crossVectors(tan, baseNormal).normalize();
 
-      const pos = center.clone().addScaledVector(down, TREFOIL_TUBE_R);
+      const wallAngle = (i % 4) * (Math.PI * 0.5);
+      const radial = baseNormal
+        .clone()
+        .multiplyScalar(Math.cos(wallAngle))
+        .addScaledVector(binormal, Math.sin(wallAngle));
+
+      const pos = center.clone().addScaledVector(radial, TREFOIL_TUBE_R);
       this.projectToSurface(pos, pos);
       const up = this.inwardNormal(pos);
       const fwd = tan.clone();
       fwd.addScaledVector(up, -fwd.dot(up));
       if (fwd.lengthSq() < 1e-4) anyOrthogonalUnit(up, fwd);
       else fwd.normalize();
-      return { pos, fwd };
-    });
+      spawns.push({ pos, fwd });
+    }
+    return spawns;
   },
 
   getZoneModifier(pos: THREE.Vector3, fwd: THREE.Vector3) {

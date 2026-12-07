@@ -54,33 +54,41 @@ interface RivalThreat {
   pred2: THREE.Vector3;
 }
 
-const PROFILES: Record<string, AiPersonality> = {
-  'ai-orange': {
+const PERSONALITY_POOL: readonly AiPersonality[] = [
+  {
     interceptWeight: 1.35,
     escapeWeight: 0.9,
     boostAggression: 1.2,
     flankAngle: 0,
   },
-  'ai-magenta': {
+  {
     interceptWeight: 1.1,
     escapeWeight: 1.05,
     boostAggression: 1.1,
     flankAngle: 0.32,
   },
-  'ai-yellow': {
+  {
     interceptWeight: 0.85,
     escapeWeight: 1.35,
     boostAggression: 0.9,
     flankAngle: -0.22,
   },
+];
+
+const PROFILES: Record<string, AiPersonality> = {
+  'ai-orange': PERSONALITY_POOL[0],
+  'ai-magenta': PERSONALITY_POOL[1],
+  'ai-yellow': PERSONALITY_POOL[2],
 };
 
-const DEFAULT_PROFILE: AiPersonality = {
-  interceptWeight: 1.0,
-  escapeWeight: 1.1,
-  boostAggression: 1.0,
-  flankAngle: 0,
-};
+function getAiPersonality(id: string): AiPersonality {
+  if (PROFILES[id]) return PROFILES[id];
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) {
+    hash = (hash * 31 + id.charCodeAt(i)) | 0;
+  }
+  return PERSONALITY_POOL[Math.abs(hash) % PERSONALITY_POOL.length];
+}
 
 const STEER_CANDIDATES = [-1.0, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1.0];
 const ESCAPE_CANDIDATES = [-0.65, 0, 0.65];
@@ -137,7 +145,7 @@ export class AiController {
     }
     this.decisionTimers.set(self.id, 0.05 + Math.random() * 0.015);
 
-    const profile = PROFILES[self.id] ?? DEFAULT_PROFILE;
+    const profile = getAiPersonality(self.id);
     const interceptTarget = this.computeInterceptTarget(self, allCycles, profile, level);
 
     let bestSteer = 0;

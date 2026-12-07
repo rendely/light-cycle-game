@@ -169,6 +169,32 @@ export class TrailMesh {
   }
 
   /**
+   * Moves only the live emitter cross-section flush to the bike's tail without
+   * committing a new collision segment (used between authoritative multiplayer snapshots).
+   */
+  public updateLiveTip(
+    basePos: THREE.Vector3,
+    upDir: THREE.Vector3,
+    forwardDir?: THREE.Vector3
+  ): void {
+    if (!this.activeRibbon || !this.hasLiveSegment || this.liveSliceIndex < 0) {
+      return;
+    }
+    if (this.resolveSideDir(basePos, upDir, forwardDir, this._side)) {
+      this.lastSideDir.copy(this._side);
+    }
+    const dist = this.lastSampleBase.distanceTo(basePos);
+    this.writeSlice(
+      this.liveSliceIndex,
+      basePos,
+      upDir,
+      this.lastSideDir,
+      this.totalArcLength + dist
+    );
+    this.geometry.setDrawRange(0, this.indexCount + INDICES_PER_SEG);
+  }
+
+  /**
    * Appends trail geometry continuously in both grounded AND airborne states,
    * keeping a dedicated live cross-section locked flush to the bike's rear emitter.
    */

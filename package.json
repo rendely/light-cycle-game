@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
+    "dev:worker": "wrangler dev --port 8787",
+    "deploy:worker": "wrangler deploy",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p worker/tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {

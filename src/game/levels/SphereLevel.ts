@@ -143,21 +143,47 @@ export const SPHERE_LEVEL: ArenaLevel = {
     return { pos, lookAt };
   },
 
-  getSpawns(): SpawnPoint[] {
-    // 4-fold rotational symmetry around Y-axis at identical elevation & tangent pitch
-    const yNorm = -0.25;
-    const horizR = Math.sqrt(1 - yNorm * yNorm);
-    const spawns: SpawnPoint[] = [];
+  getSpawns(count = 4): SpawnPoint[] {
+    const n = Math.max(1, Math.floor(count));
+    if (n <= 4) {
+      // 4-fold rotational symmetry around Y-axis at identical elevation & tangent pitch
+      const yNorm = -0.25;
+      const horizR = Math.sqrt(1 - yNorm * yNorm);
+      const spawns: SpawnPoint[] = [];
 
-    for (let i = 0; i < 4; i++) {
-      const phi = (i / 4) * Math.PI * 2;
+      for (let i = 0; i < n; i++) {
+        const phi = (i / 4) * Math.PI * 2;
+        const pos = new THREE.Vector3(
+          Math.cos(phi) * horizR,
+          yNorm,
+          Math.sin(phi) * horizR
+        ).setLength(ARENA_RADIUS);
+        const up = pos.clone().normalize().negate();
+        const fwd = new THREE.Vector3(-Math.sin(phi), 0.22, Math.cos(phi));
+        fwd.addScaledVector(up, -fwd.dot(up));
+        if (fwd.lengthSq() < 1e-4) anyOrthogonalUnit(up, fwd);
+        else fwd.normalize();
+        spawns.push({ pos, fwd });
+      }
+      return spawns;
+    }
+
+    // Golden-angle Fibonacci distribution across the interior sphere for 5..20+ players
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    const spawns: SpawnPoint[] = [];
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      const yNorm = 0.78 - t * 1.56;
+      const horizR = Math.sqrt(Math.max(0.01, 1 - yNorm * yNorm));
+      const phi = i * goldenAngle;
       const pos = new THREE.Vector3(
         Math.cos(phi) * horizR,
         yNorm,
         Math.sin(phi) * horizR
       ).setLength(ARENA_RADIUS);
       const up = pos.clone().normalize().negate();
-      const fwd = new THREE.Vector3(-Math.sin(phi), 0.22, Math.cos(phi));
+      const pitch = i % 2 === 0 ? 0.14 : -0.14;
+      const fwd = new THREE.Vector3(-Math.sin(phi), pitch, Math.cos(phi));
       fwd.addScaledVector(up, -fwd.dot(up));
       if (fwd.lengthSq() < 1e-4) anyOrthogonalUnit(up, fwd);
       else fwd.normalize();

@@ -232,23 +232,90 @@ export const HYPERCUBE_LEVEL: ArenaLevel = {
     return { pos, lookAt };
   },
 
-  getSpawns(): SpawnPoint[] {
-    // Exact 4-fold rotational symmetry on the 4 vertical side walls (all 16.1u from face pads)
-    const raw: Array<{ pos: [number, number, number]; heading: [number, number, number] }> = [
-      { pos: [14, -8, CUBE_FACE_EXTENT], heading: [-0.92, 0.39, 0] },
-      { pos: [CUBE_FACE_EXTENT, -8, -14], heading: [0, 0.39, 0.92] },
-      { pos: [-14, -8, -CUBE_FACE_EXTENT], heading: [0.92, 0.39, 0] },
-      { pos: [-CUBE_FACE_EXTENT, -8, 14], heading: [0, 0.39, -0.92] },
+  getSpawns(count = 4): SpawnPoint[] {
+    const n = Math.max(1, Math.floor(count));
+    if (n <= 4) {
+      // Exact 4-fold rotational symmetry on the 4 vertical side walls (all 16.1u from face pads)
+      const raw: Array<{ pos: [number, number, number]; heading: [number, number, number] }> = [
+        { pos: [14, -8, CUBE_FACE_EXTENT], heading: [-0.92, 0.39, 0] },
+        { pos: [CUBE_FACE_EXTENT, -8, -14], heading: [0, 0.39, 0.92] },
+        { pos: [-14, -8, -CUBE_FACE_EXTENT], heading: [0.92, 0.39, 0] },
+        { pos: [-CUBE_FACE_EXTENT, -8, 14], heading: [0, 0.39, -0.92] },
+      ];
+      return raw.slice(0, n).map((sp) => {
+        const pos = this.projectToSurface(new THREE.Vector3(...sp.pos));
+        const up = this.inwardNormal(pos);
+        const fwd = new THREE.Vector3(...sp.heading);
+        fwd.addScaledVector(up, -fwd.dot(up));
+        if (fwd.lengthSq() < 1e-4) anyOrthogonalUnit(up, fwd);
+        else fwd.normalize();
+        return { pos, fwd };
+      });
+    }
+
+    // 24 symmetric perimeter slots distributed round-robin across all 6 interior faces (4 per face)
+    const E = CUBE_FACE_EXTENT;
+    const d = 15;
+    const faceSlots: Array<
+      Array<{ pos: [number, number, number]; heading: [number, number, number] }>
+    > = [
+      // +Z face
+      [
+        { pos: [d, -d, E], heading: [-1, 0, 0] },
+        { pos: [-d, -d, E], heading: [0, 1, 0] },
+        { pos: [-d, d, E], heading: [1, 0, 0] },
+        { pos: [d, d, E], heading: [0, -1, 0] },
+      ],
+      // +X face
+      [
+        { pos: [E, -d, -d], heading: [0, 0, 1] },
+        { pos: [E, -d, d], heading: [0, 1, 0] },
+        { pos: [E, d, d], heading: [0, 0, -1] },
+        { pos: [E, d, -d], heading: [0, -1, 0] },
+      ],
+      // -Z face
+      [
+        { pos: [-d, -d, -E], heading: [1, 0, 0] },
+        { pos: [d, -d, -E], heading: [0, 1, 0] },
+        { pos: [d, d, -E], heading: [-1, 0, 0] },
+        { pos: [-d, d, -E], heading: [0, -1, 0] },
+      ],
+      // -X face
+      [
+        { pos: [-E, -d, d], heading: [0, 0, -1] },
+        { pos: [-E, -d, -d], heading: [0, 1, 0] },
+        { pos: [-E, d, -d], heading: [0, 0, 1] },
+        { pos: [-E, d, d], heading: [0, -1, 0] },
+      ],
+      // -Y floor
+      [
+        { pos: [d, -E, d], heading: [-1, 0, 0] },
+        { pos: [-d, -E, d], heading: [0, 0, -1] },
+        { pos: [-d, -E, -d], heading: [1, 0, 0] },
+        { pos: [d, -E, -d], heading: [0, 0, 1] },
+      ],
+      // +Y ceiling
+      [
+        { pos: [d, E, -d], heading: [-1, 0, 0] },
+        { pos: [-d, E, -d], heading: [0, 0, 1] },
+        { pos: [-d, E, d], heading: [1, 0, 0] },
+        { pos: [d, E, d], heading: [0, 0, -1] },
+      ],
     ];
-    return raw.map((sp) => {
+
+    const spawns: SpawnPoint[] = [];
+    for (let i = 0; i < n; i++) {
+      const face = faceSlots[i % faceSlots.length];
+      const sp = face[Math.floor(i / faceSlots.length) % face.length];
       const pos = this.projectToSurface(new THREE.Vector3(...sp.pos));
       const up = this.inwardNormal(pos);
       const fwd = new THREE.Vector3(...sp.heading);
       fwd.addScaledVector(up, -fwd.dot(up));
       if (fwd.lengthSq() < 1e-4) anyOrthogonalUnit(up, fwd);
       else fwd.normalize();
-      return { pos, fwd };
-    });
+      spawns.push({ pos, fwd });
+    }
+    return spawns;
   },
 
   getZoneModifier(pos: THREE.Vector3) {

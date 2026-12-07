@@ -102,16 +102,19 @@ export function updateArenaUniforms(
   const colArr = uniforms.uBikeColor.value as THREE.Color[];
   const aliveArr = uniforms.uBikeAlive.value as number[];
 
-  for (let i = 0; i < 4; i++) {
+  let slot = 0;
+  for (let i = 0; i < cycles.length && slot < 4; i++) {
     const c = cycles[i];
     if (c && c.alive) {
-      posArr[i].copy(c.pos);
-      fwdArr[i].copy(c.fwd);
-      colArr[i].setHex(c.colorHex);
-      aliveArr[i] = 1;
-    } else {
-      aliveArr[i] = 0;
+      posArr[slot].copy(c.pos);
+      fwdArr[slot].copy(c.fwd);
+      colArr[slot].setHex(c.colorHex);
+      aliveArr[slot] = 1;
+      slot += 1;
     }
+  }
+  for (let i = slot; i < 4; i++) {
+    aliveArr[i] = 0;
   }
 }
 

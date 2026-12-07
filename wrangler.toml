@@ -1,0 +1,20 @@
+name = "sphere-cycle-multiplayer"
+main = "worker/src/index.ts"
+compatibility_date = "2026-02-01"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[vars]
+ALLOWED_ORIGIN = "*"
+
+[[durable_objects.bindings]]
+name = "ARENA_ROOM"
+class_name = "ArenaRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ArenaRoom"]

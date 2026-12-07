@@ -231,23 +231,50 @@ export const NEXUS_LEVEL: ArenaLevel = {
     return { pos, lookAt };
   },
 
-  getSpawns(): SpawnPoint[] {
-    // Exact 4-fold rotational symmetry on Lower Deck: equidistant from shaft (25.45u) & ramps (18u)
-    const raw: Array<{ pos: [number, number, number]; heading: [number, number, number] }> = [
-      { pos: [18, -28, 18], heading: [-1, 0, 0] },
-      { pos: [-18, -28, 18], heading: [0, 0, -1] },
-      { pos: [-18, -28, -18], heading: [1, 0, 0] },
-      { pos: [18, -28, -18], heading: [0, 0, 1] },
-    ];
-    return raw.map((sp) => {
-      const pos = this.projectToSurface(new THREE.Vector3(...sp.pos));
-      const up = this.inwardNormal(pos);
-      const fwd = new THREE.Vector3(...sp.heading);
-      fwd.addScaledVector(up, -fwd.dot(up));
-      if (fwd.lengthSq() < 1e-4) anyOrthogonalUnit(up, fwd);
-      else fwd.normalize();
-      return { pos, fwd };
-    });
+  getSpawns(count = 4): SpawnPoint[] {
+    const n = Math.max(1, Math.floor(count));
+    if (n <= 4) {
+      // Exact 4-fold rotational symmetry on Lower Deck: equidistant from shaft (25.45u) & ramps (18u)
+      const raw: Array<{ pos: [number, number, number]; heading: [number, number, number] }> = [
+        { pos: [18, -28, 18], heading: [-1, 0, 0] },
+        { pos: [-18, -28, 18], heading: [0, 0, -1] },
+        { pos: [-18, -28, -18], heading: [1, 0, 0] },
+        { pos: [18, -28, -18], heading: [0, 0, 1] },
+      ];
+      return raw.slice(0, n).map((sp) => {
+        const pos = this.projectToSurface(new THREE.Vector3(...sp.pos));
+        const up = this.inwardNormal(pos);
+        const fwd = new THREE.Vector3(...sp.heading);
+        fwd.addScaledVector(up, -fwd.dot(up));
+        if (fwd.lengthSq() < 1e-4) anyOrthogonalUnit(up, fwd);
+        else fwd.normalize();
+        return { pos, fwd };
+      });
+    }
+
+    // Split across Lower Deck floor (y=-28) and Upper Deck floor (y=+10), launching tangentially around the shaft
+    const lowerCount = Math.ceil(n / 2);
+    const upperCount = n - lowerCount;
+    const spawns: SpawnPoint[] = [];
+
+    const addDeckRing = (ringCount: number, yHint: number, radius: number, dirSign: number, phaseOffset: number) => {
+      for (let i = 0; i < ringCount; i++) {
+        const phi = (i / ringCount) * Math.PI * 2 + phaseOffset;
+        const pos = this.projectToSurface(
+          new THREE.Vector3(Math.cos(phi) * radius, yHint, Math.sin(phi) * radius)
+        );
+        const up = this.inwardNormal(pos);
+        const fwd = new THREE.Vector3(-Math.sin(phi) * dirSign, 0, Math.cos(phi) * dirSign);
+        fwd.addScaledVector(up, -fwd.dot(up));
+        if (fwd.lengthSq() < 1e-4) anyOrthogonalUnit(up, fwd);
+        else fwd.normalize();
+        spawns.push({ pos, fwd });
+      }
+    };
+
+    addDeckRing(lowerCount, -28, 24, 1, 0.25);
+    addDeckRing(upperCount, 8, 19, -1, 0.25 + Math.PI / Math.max(1, upperCount));
+    return spawns;
   },
 
   getZoneModifier(pos: THREE.Vector3) {
